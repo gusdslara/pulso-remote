@@ -1,0 +1,23 @@
+# Build e caches
+build/
+.gradle/
+.kotlin/
+.cxx/
+.externalNativeBuild/
+captures/
+*.apk
+*.aab
+output-metadata.json
+
+# Máquina local
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Assinatura (nunca versionar)
+keystore.properties
+signing.properties
+*.jks
+*.keystore
+*.p12
