@@ -1,4 +1,4 @@
-package com.wearports.pulso
+package com.gusdslara.wearphone
 
 import android.Manifest
 import android.content.Intent
@@ -26,10 +26,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -47,16 +47,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Accessibility
 import com.composables.icons.lucide.Bluetooth
+import com.composables.icons.lucide.Globe
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sun
 import com.composables.icons.lucide.Watch
 import com.composables.icons.lucide.Wifi
 import com.composables.icons.lucide.Zap
 import com.google.android.gms.wearable.Wearable
+import com.gusdslara.wearphone.core.WearPhone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.tasks.await
 
@@ -92,10 +95,14 @@ class MainActivity : ComponentActivity() {
         val serviceOn by PhoneState.serviceOn.collectAsState()
         val sessions by PhoneState.sessions.collectAsState()
         val lan by PhoneState.lanAddress.collectAsState()
+        val relayStatus by PhoneState.relayStatus.collectAsState()
         val fluid by PhoneState.fluid.collectAsState()
         var watches by remember { mutableStateOf<List<String>?>(null) }
         val prefs = remember { PhonePrefs(this) }
         var wifi by remember { mutableStateOf(prefs.wifiEnabled) }
+        var relayEnabled by remember { mutableStateOf(prefs.relayEnabled) }
+        var relayUrl by remember { mutableStateOf(prefs.relayUrl) }
+        var relayToken by remember { mutableStateOf(prefs.relayToken) }
         var keepAwake by remember { mutableStateOf(prefs.keepAwake) }
 
         LaunchedEffect(Unit) {
@@ -103,7 +110,7 @@ class MainActivity : ComponentActivity() {
                 watches = runCatching {
                     Wearable.getNodeClient(this@MainActivity).connectedNodes.await().map { it.displayName }
                 }.getOrDefault(emptyList())
-                PhoneState.serviceOn.value = PulsoService.instance != null
+                PhoneState.serviceOn.value = WearPhoneService.instance != null
                 delay(3000)
             }
         }
@@ -117,7 +124,7 @@ class MainActivity : ComponentActivity() {
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Pulso", color = Tok.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text("WearPhone", color = Tok.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
             Text(
                 "Veja e controle este celular pelo Galaxy Watch. Configure uma vez; depois é só abrir o app no relógio.",
                 color = Tok.muted, fontSize = 15.sp,
@@ -128,7 +135,7 @@ class MainActivity : ComponentActivity() {
                 icon = Lucide.Accessibility, title = "1. Serviço de controle",
                 ok = serviceOn,
                 body = if (serviceOn) "Ativo. O relógio pode ver a tela, tocar e desbloquear."
-                else "Ative \"Pulso\" em Acessibilidade › Apps instalados. Se aparecer \"Configuração restrita\", toque em Info do app › ⋮ › Permitir configurações restritas.",
+                else "Ative \"WearPhone\" em Acessibilidade › Apps instalados. Se aparecer \"Configuração restrita\", toque em Info do app › ⋮ › Permitir configurações restritas.",
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
@@ -146,7 +153,7 @@ class MainActivity : ComponentActivity() {
                 ok = !w.isNullOrEmpty(),
                 body = when {
                     w == null -> "Procurando…"
-                    w.isEmpty() -> "Nenhum relógio conectado. Verifique o app Galaxy Wearable e instale o Pulso no relógio."
+                    w.isEmpty() -> "Nenhum relógio conectado. Verifique o app Galaxy Wearable e instale o WearPhone no relógio."
                     else -> "Conectado: ${w.joinToString()}" +
                         if (sessions.isNotEmpty()) "\nControlando agora via ${sessions.distinct().joinToString()}" else ""
                 },
@@ -155,20 +162,82 @@ class MainActivity : ComponentActivity() {
             Step(
                 icon = if (wifi) Lucide.Wifi else Lucide.Bluetooth, title = "3. Wi‑Fi LAN (opcional)",
                 ok = wifi && lan != null,
-                body = if (!wifi) "Desligado. O relógio usa só Bluetooth."
+                body = if (!wifi) "Desligado. O relógio não usa a rede local."
                 else lan?.let { "Pronto em $it. Mais rápido que Bluetooth; o relógio recebe a chave sozinho, criptografado." }
                     ?: "Conecte o celular a uma rede Wi‑Fi.",
                 trailing = {
                     Switch(
                         checked = wifi,
-                        onCheckedChange = { wifi = it; prefs.wifiEnabled = it; PulsoService.instance?.setWifiEnabled(it) },
+                        onCheckedChange = { wifi = it; prefs.wifiEnabled = it; WearPhoneService.instance?.setWifiEnabled(it) },
                         colors = SwitchDefaults.colors(checkedTrackColor = Tok.accent),
                     )
                 },
             )
 
             Step(
-                icon = Lucide.Zap, title = "4. Modo fluido (opcional)",
+                icon = Lucide.Globe, title = "4. Acesso remoto (fora do Wi‑Fi)",
+                ok = relayEnabled && relayStatus == "Conectado ao relay",
+                body = buildString {
+                    if (!relayEnabled) {
+                        append("Desligado. O relógio só conecta por Bluetooth ou na mesma rede Wi‑Fi.")
+                    } else {
+                        append("Permite controlar o celular pela internet via WebSocket com criptografia ponta a ponta (E2EE). Use o relay padrão ou sua própria VPS, IP público ou domínio.")
+                        relayStatus?.let { append("\nStatus: ").append(it) }
+                    }
+                },
+                trailing = {
+                    Switch(
+                        checked = relayEnabled,
+                        onCheckedChange = {
+                            relayEnabled = it
+                            prefs.relayEnabled = it
+                            WearPhoneService.instance?.updateRelayConfig(it, relayUrl, relayToken)
+                        },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Tok.accent),
+                    )
+                },
+            ) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = relayUrl,
+                        onValueChange = { relayUrl = it },
+                        label = { Text("URL do relay") },
+                        placeholder = { Text(WearPhone.DEFAULT_RELAY_URL) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = relayToken,
+                        onValueChange = { relayToken = it },
+                        label = { Text("Token do relay (opcional)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            val cleanUrl = relayUrl.trim().ifEmpty { WearPhone.DEFAULT_RELAY_URL }
+                            val cleanToken = relayToken.trim()
+                            relayUrl = cleanUrl
+                            relayToken = cleanToken
+                            prefs.relayEnabled = relayEnabled
+                            prefs.relayUrl = cleanUrl
+                            prefs.relayToken = cleanToken
+                            WearPhoneService.instance?.updateRelayConfig(relayEnabled, cleanUrl, cleanToken)
+                        }) { Text("Salvar") }
+                        OutlinedButton(onClick = {
+                            relayUrl = WearPhone.DEFAULT_RELAY_URL
+                            relayToken = ""
+                            prefs.relayUrl = WearPhone.DEFAULT_RELAY_URL
+                            prefs.relayToken = ""
+                            WearPhoneService.instance?.updateRelayConfig(relayEnabled, WearPhone.DEFAULT_RELAY_URL, "")
+                        }) { Text("Usar padrão") }
+                    }
+                }
+            }
+
+            Step(
+                icon = Lucide.Zap, title = "5. Modo fluido (opcional)",
                 ok = fluid,
                 body = if (fluid) "Ligado: imagem mais suave (~10 qps). Desliga sozinho ao bloquear o celular."
                 else "Padrão: ~3 quadros/s, sem pedir nada. O modo fluido pede permissão de gravação de tela a cada uso.",
@@ -187,7 +256,7 @@ class MainActivity : ComponentActivity() {
                 trailing = {
                     Switch(
                         checked = keepAwake,
-                        onCheckedChange = { keepAwake = it; prefs.keepAwake = it; if (!it) PulsoService.instance?.control?.releaseAwake() },
+                        onCheckedChange = { keepAwake = it; prefs.keepAwake = it; if (!it) WearPhoneService.instance?.control?.releaseAwake() },
                         colors = SwitchDefaults.colors(checkedTrackColor = Tok.accent),
                     )
                 },
@@ -227,7 +296,7 @@ class MainActivity : ComponentActivity() {
                     trailing?.invoke()
                 }
                 Text(body, color = Tok.muted, fontSize = 14.sp, lineHeight = 20.sp)
-                actions?.let { Row { it() } }
+                actions?.let { Box(Modifier.fillMaxWidth()) { it() } }
             }
         }
     }

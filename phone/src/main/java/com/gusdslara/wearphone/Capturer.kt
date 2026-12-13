@@ -1,4 +1,4 @@
-package com.wearports.pulso
+package com.gusdslara.wearphone
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
@@ -17,8 +17,8 @@ class Shot(val bmp: Bitmap?, val version: Long, val fluid: Boolean)
  * - Modo leve: AccessibilityService.takeScreenshot (sem pedir permissão, ~3 fps, funciona na tela de bloqueio).
  * - Modo fluido: frames da MediaProjection (ProjectionService) quando ativo.
  */
-class Capturer(private val svc: PulsoService) {
-    private val thread = HandlerThread("pulso-capture").apply { start() }
+class Capturer(private val svc: WearPhoneService) {
+    private val thread = HandlerThread("wearphone-capture").apply { start() }
     private val handler = Handler(thread.looper)
     private val executor = Executor { handler.post(it) }
     private val lock = Object()
@@ -107,7 +107,7 @@ class Capturer(private val svc: PulsoService) {
     }
 
     companion object {
-        private const val TAG = "PulsoCapture"
+        private const val TAG = "WearPhoneCapture"
         private const val MIN_INTERVAL = 340L
     }
 }

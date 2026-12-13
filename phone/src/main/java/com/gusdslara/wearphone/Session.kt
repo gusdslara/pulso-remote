@@ -1,23 +1,23 @@
-package com.wearports.pulso
+package com.gusdslara.wearphone
 
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.util.Log
-import com.wearports.pulso.core.Act
-import com.wearports.pulso.core.Codec
-import com.wearports.pulso.core.Frame
-import com.wearports.pulso.core.FrameRequest
-import com.wearports.pulso.core.Gesture
-import com.wearports.pulso.core.Link
-import com.wearports.pulso.core.Msg
+import com.gusdslara.wearphone.core.Act
+import com.gusdslara.wearphone.core.Codec
+import com.gusdslara.wearphone.core.Frame
+import com.gusdslara.wearphone.core.FrameRequest
+import com.gusdslara.wearphone.core.Gesture
+import com.gusdslara.wearphone.core.Link
+import com.gusdslara.wearphone.core.Msg
 import java.io.ByteArrayOutputStream
 import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Uma conexão com o relógio (Bluetooth ou Wi‑Fi). */
-class Session(private val svc: PulsoService, val link: Link) {
+/** Uma conexão com o relógio (Bluetooth, Wi‑Fi ou Remoto). */
+class Session(private val svc: WearPhoneService, val link: Link) {
     private val sig = Object()
     @Volatile private var pending: FrameRequest? = null
     @Volatile private var alive = true
@@ -29,7 +29,7 @@ class Session(private val svc: PulsoService, val link: Link) {
         svc.sessions.add(this)
         PhoneState.addSession(link.label)
         svc.control.holdAwake()
-        val sender = thread(name = "pulso-send") { sendLoop() }
+        val sender = thread(name = "wearphone-send") { sendLoop() }
         try {
             sendInfo()
             while (alive) {
@@ -53,6 +53,8 @@ class Session(private val svc: PulsoService, val link: Link) {
                     }
                     Msg.TEXT -> svc.control.typeText(Codec.readStr(p.payload))
                     Msg.PING -> link.send(Msg.PONG)
+                    Msg.LIST_APPS -> link.send(Msg.APPS, Codec.apps(svc.control.listApps()))
+                    Msg.LAUNCH_APP -> svc.control.launchApp(Codec.readStr(p.payload))
                 }
             }
         } catch (t: Throwable) {
@@ -135,5 +137,5 @@ class Session(private val svc: PulsoService, val link: Link) {
         )
     }
 
-    companion object { private const val TAG = "PulsoSession" }
+    companion object { private const val TAG = "WearPhoneSession" }
 }

@@ -1,4 +1,4 @@
-package com.wearports.pulso
+package com.gusdslara.wearphone
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -20,9 +20,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -48,10 +49,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.Text
 import com.composables.icons.lucide.LayoutGrid
@@ -62,12 +67,13 @@ import com.composables.icons.lucide.Pointer
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.Settings
 import com.composables.icons.lucide.Sun
-import com.wearports.pulso.core.Act
-import com.wearports.pulso.core.FrameRequest
-import com.wearports.pulso.core.Gesture
+import com.gusdslara.wearphone.core.Act
+import com.gusdslara.wearphone.core.FrameRequest
+import com.gusdslara.wearphone.core.Gesture
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
@@ -82,8 +88,8 @@ class Geo(val w: Float, val h: Float, val sw: Int, val sh: Int, zoomIn: Float, c
     private val s0 = min(w, h) * 0.97f / hypot(sw.toFloat(), sh.toFloat())
     val zoom = zoomIn.coerceIn(1f, MAX_ZOOM)
     val s = s0 * zoom
-    private val vw = w / (s * sw)
-    private val vh = h / (s * sh)
+    val vw = w / (s * sw)
+    val vh = h / (s * sh)
     val cu = if (vw >= 1f) 0.5f else cuIn.coerceIn(vw / 2, 1 - vw / 2)
     val cv = if (vh >= 1f) 0.5f else cvIn.coerceIn(vh / 2, 1 - vh / 2)
 
@@ -116,11 +122,21 @@ fun RemoteScreen(vm: MainVm) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
+    val lifecycleOwner = LocalLifecycleOwner.current
     var toast by remember { mutableStateOf<String?>(null) }
     val trail = remember { mutableStateListOf<Offset>() }
     val effects = remember { mutableStateListOf<Fx>() }
 
     LaunchedEffect(Unit) { focus.requestFocus() }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                runCatching { focus.requestFocus() }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(Unit) {
         client.toasts.collectLatest { toast = it; delay(2600); toast = null }
     }
@@ -150,7 +166,11 @@ fun RemoteScreen(vm: MainVm) {
                 .onRotaryScrollEvent { e ->
                     val g = geoRef.value
                     view.cu = g.cu; view.cv = g.cv
-                    view.zoom = (g.zoom * exp(e.verticalScrollPixels / 260f)).coerceIn(1f, MAX_ZOOM)
+                    val nextZoom = (g.zoom * exp(e.verticalScrollPixels / 260f)).coerceIn(1f, MAX_ZOOM)
+                    if (nextZoom != g.zoom && (nextZoom == 1f || nextZoom == MAX_ZOOM)) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    view.zoom = nextZoom
                     true
                 }
                 .focusRequester(focus)
@@ -173,9 +193,13 @@ fun RemoteScreen(vm: MainVm) {
                             val ev = awaitPointerEvent()
                             val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                             tUp = c.uptimeMillis
-                            if (!c.pressed) break
                             val p = c.position
                             maxDist = max(maxDist, (p - start).getDistance())
+                            if (!c.pressed) {
+                                last = p
+                                c.consume()
+                                break
+                            }
                             if (moveMode && maxDist > slop && !leftEdge && !bottomEdge) {
                                 val g = geoRef.value
                                 val d = p - last
@@ -188,11 +212,15 @@ fun RemoteScreen(vm: MainVm) {
                             last = p
                             c.consume()
                         }
+                        if (last != pts.last()) {
+                            pts.add(last)
+                            times.add(max(tUp - t0, times.last() + 1))
+                        }
                         trail.clear()
                         val dur = tUp - t0
                         val delta = last - start
                         // Gestos de borda do relógio: ← voltar; ↑ menu.
-                        if (leftEdge && delta.x > size.width * 0.2f && kotlin.math.abs(delta.y) < size.height * 0.3f) {
+                        if (leftEdge && delta.x > size.width * 0.2f && abs(delta.y) < size.height * 0.3f) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             client.action(Act.BACK)
                             return@awaitEachGesture
@@ -237,7 +265,7 @@ fun RemoteScreen(vm: MainVm) {
             if (f != null && !f.screenOn) drawRect(Color.Black.copy(alpha = 0.72f))
             // Rastro do dedo e toques
             for (i in 1 until trail.size) {
-                drawLine(Tok.accent.copy(alpha = 0.25f + 0.6f * i / trail.size), trail[i - 1], trail[i], strokeWidth = 7f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(Tok.accent.copy(alpha = 0.25f + 0.6f * i / trail.size), trail[i - 1], trail[i], strokeWidth = 7f, cap = StrokeCap.Round)
             }
             for (fx in effects) {
                 val p = fx.p.value
@@ -246,6 +274,45 @@ fun RemoteScreen(vm: MainVm) {
                     radius = (if (fx.long) 34f else 20f) + p * 28f,
                     center = fx.at,
                     style = Stroke(width = 5f),
+                )
+            }
+            // Minimapa discreto quando em zoom
+            if (geo.zoom > 1.25f) {
+                val mh = 44f
+                val mw = (mh * sw / sh.toFloat()).coerceIn(14f, 44f)
+                val mx = w * 0.16f
+                val my = h * 0.24f
+                val mapOrigin = Offset(mx, my)
+                val mapSize = Size(mw, mh)
+                drawRoundRect(
+                    color = Color.Black.copy(alpha = 0.55f),
+                    topLeft = mapOrigin,
+                    size = mapSize,
+                    cornerRadius = CornerRadius(4f),
+                )
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.28f),
+                    topLeft = mapOrigin,
+                    size = mapSize,
+                    cornerRadius = CornerRadius(4f),
+                    style = Stroke(width = 1.5f),
+                )
+                val vx0 = (geo.cu - geo.vw / 2f).coerceIn(0f, 1f)
+                val vy0 = (geo.cv - geo.vh / 2f).coerceIn(0f, 1f)
+                val vx1 = (geo.cu + geo.vw / 2f).coerceIn(0f, 1f)
+                val vy1 = (geo.cv + geo.vh / 2f).coerceIn(0f, 1f)
+                val vpOrigin = Offset(mx + vx0 * mw, my + vy0 * mh)
+                val vpSize = Size(max(2f, (vx1 - vx0) * mw), max(2f, (vy1 - vy0) * mh))
+                drawRect(
+                    color = Tok.accent.copy(alpha = 0.25f),
+                    topLeft = vpOrigin,
+                    size = vpSize,
+                )
+                drawRect(
+                    color = Tok.accent,
+                    topLeft = vpOrigin,
+                    size = vpSize,
+                    style = Stroke(width = 1.5f),
                 )
             }
         }
@@ -326,7 +393,7 @@ fun RemoteScreen(vm: MainVm) {
             ) {
                 when (st.status) {
                     Status.ERROR -> {
-                        Text(st.message ?: "Erro", color = Tok.text, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(st.message ?: "Erro", color = Tok.text, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
                         Box(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             BigAction(Lucide.RefreshCw, "Tentar") { client.connect() }

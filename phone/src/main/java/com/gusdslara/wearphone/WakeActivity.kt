@@ -1,4 +1,4 @@
-package com.wearports.pulso
+package com.gusdslara.wearphone
 
 import android.app.Activity
 import android.app.KeyguardManager

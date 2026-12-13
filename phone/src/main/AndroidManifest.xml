@@ -9,18 +9,25 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
         android:roundIcon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Pulso">
+        android:theme="@style/Theme.WearPhone">
 
         <!-- Atualização automática (gl-updater, canal android). -->
         <meta-data
             android:name="pro.gustavolara.apps.APP_ID"
-            android:value="pulso-remote" />
+            android:value="wearphone" />
 
         <activity
             android:name=".MainActivity"
@@ -40,17 +47,17 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:taskAffinity=".wake"
-            android:theme="@style/Theme.Pulso.Invisible" />
+            android:theme="@style/Theme.WearPhone.Invisible" />
 
         <activity
             android:name=".ProjectionActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:taskAffinity=".projection"
-            android:theme="@style/Theme.Pulso.Invisible" />
+            android:theme="@style/Theme.WearPhone.Invisible" />
 
         <service
-            android:name=".PulsoService"
+            android:name=".WearPhoneService"
             android:exported="false"
             android:label="@string/a11y_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

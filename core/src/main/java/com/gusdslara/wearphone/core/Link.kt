@@ -1,4 +1,4 @@
-package com.wearports.pulso.core
+package com.gusdslara.wearphone.core
 
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -70,7 +70,7 @@ open class StreamLink(
 }
 
 /**
- * Link Wi‑Fi: AES‑256‑GCM por pacote, IV = direção + contador (anti‑replay).
+ * Link Wi‑Fi / Relay: AES‑256‑GCM por pacote, IV = direção + contador (anti‑replay).
  * O tipo do pacote vai dentro do conteúdo cifrado.
  */
 class SecureLink(
@@ -108,10 +108,19 @@ class SecureLink(
 
 /** Handshake mútuo com segredo compartilhado (trocado pelo Data Layer do Wear OS). */
 object Handshake {
-    private val MAGIC = byteArrayOf('P'.code.toByte(), 'L'.code.toByte(), 'S'.code.toByte(), '1'.code.toByte())
+    private val MAGIC = byteArrayOf('W'.code.toByte(), 'P'.code.toByte(), 'H'.code.toByte(), '1'.code.toByte())
     private val rnd = SecureRandom()
 
     fun newSecret(): ByteArray = ByteArray(32).also { rnd.nextBytes(it) }
+
+    fun roomId(secret: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").run {
+            update("wearphone-room:".toByteArray(Charsets.UTF_8))
+            update(secret)
+            digest()
+        }
+        return digest.joinToString("") { "%02x".format(it) }
+    }
 
     private fun hmac(secret: ByteArray, vararg parts: ByteArray): ByteArray {
         val mac = Mac.getInstance("HmacSHA256")
@@ -142,7 +151,7 @@ object Handshake {
         val inp = DataInputStream(input)
         val out = DataOutputStream(output)
         val magic = ByteArray(4); inp.readFully(magic)
-        if (!magic.contentEquals(MAGIC)) throw IOException("não é um celular Pulso")
+        if (!magic.contentEquals(MAGIC)) throw IOException("não é um celular WearPhone")
         val ns = ByteArray(16); inp.readFully(ns)
         val nc = ByteArray(16).also { rnd.nextBytes(it) }
         out.write(nc); out.write(hmac(secret, "C".toByteArray(), ns, nc)); out.flush()

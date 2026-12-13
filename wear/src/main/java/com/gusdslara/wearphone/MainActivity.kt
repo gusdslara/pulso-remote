@@ -1,4 +1,4 @@
-package com.wearports.pulso
+package com.gusdslara.wearphone
 
 import android.app.Application
 import android.app.RemoteInput
@@ -19,7 +19,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.input.RemoteInputIntentHelper
 
-enum class Screen { REMOTE, MENU, PIN, SETTINGS }
+enum class Screen { REMOTE, MENU, PIN, SETTINGS, APPS }
 
 /** Estado de zoom/posição (normalizado na tela do celular). */
 class ViewState {
@@ -60,13 +60,16 @@ class MainActivity : ComponentActivity() {
             vm.client.debugEndpoint = vm.prefs.debugEndpoint
         }
         setContent {
-            MaterialTheme(colors = PulsoColors) {
-                BackHandler(enabled = vm.screen != Screen.REMOTE) { vm.screen = Screen.REMOTE }
+            MaterialTheme(colors = WearPhoneColors) {
+                BackHandler(enabled = vm.screen != Screen.REMOTE) {
+                    vm.screen = if (vm.screen == Screen.APPS) Screen.MENU else Screen.REMOTE
+                }
                 when (vm.screen) {
                     Screen.REMOTE -> RemoteScreen(vm)
                     Screen.MENU -> MenuScreen(vm, onText = ::askText)
                     Screen.PIN -> PinScreen(vm)
                     Screen.SETTINGS -> SettingsScreen(vm)
+                    Screen.APPS -> AppsScreen(vm)
                 }
             }
         }
@@ -100,5 +103,5 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    companion object { private const val KEY_TEXT = "pulso_text" }
+    companion object { private const val KEY_TEXT = "wearphone_text" }
 }

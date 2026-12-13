@@ -1,4 +1,4 @@
-package com.wearports.pulso
+package com.gusdslara.wearphone
 
 import android.app.Activity
 import android.content.Intent
@@ -26,7 +26,7 @@ class ProjectionActivity : Activity() {
                     .putExtra(ProjectionService.EXTRA_DATA, data),
             )
         } else {
-            PulsoService.instance?.broadcastToast("Modo fluido não autorizado")
+            WearPhoneService.instance?.broadcastToast("Modo fluido não autorizado")
         }
         finish()
     }

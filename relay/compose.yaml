@@ -1,0 +1,16 @@
+services:
+  relay:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "${PORT:-8787}:8787"
+    environment:
+      PORT: "8787"
+      BIND: "0.0.0.0"
+      WEARPHONE_MAX_ROOMS: "${WEARPHONE_MAX_ROOMS:-64}"
+      WEARPHONE_TOKEN_HASH: "${WEARPHONE_TOKEN_HASH:-}"

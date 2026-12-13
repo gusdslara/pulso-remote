@@ -1,4 +1,4 @@
-package com.wearports.pulso.core
+package com.gusdslara.wearphone.core
 
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -6,11 +6,12 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 
 /** Constantes compartilhadas entre relógio e celular. */
-object Pulso {
-    const val CAP_PHONE = "pulso_phone"
-    const val PATH_STREAM = "/pulso/stream"
-    const val PATH_WIFI = "/pulso/wifi"
+object WearPhone {
+    const val CAP_PHONE = "wearphone_phone"
+    const val PATH_STREAM = "/wearphone/stream"
+    const val PATH_WIFI = "/wearphone/wifi"
     const val TCP_PORT = 47800
+    const val DEFAULT_RELAY_URL = "wss://projetos.gustavolara.pro/wearphone/ws"
     const val PROTOCOL_VERSION = 1
 }
 
@@ -23,11 +24,14 @@ object Msg {
     const val PIN = 5
     const val TEXT = 6
     const val PING = 7
+    const val LIST_APPS = 8
+    const val LAUNCH_APP = 9
 
     const val INFO = 101
     const val FRAME = 102
     const val TOAST = 103
     const val PONG = 104
+    const val APPS = 105
 }
 
 /** Ações globais pedidas pelo relógio. */
@@ -60,7 +64,7 @@ private inline fun encode(block: DataOutputStream.() -> Unit): ByteArray {
 
 private fun ByteArray.reader() = DataInputStream(ByteArrayInputStream(this))
 
-data class Hello(val watchW: Int, val watchH: Int, val version: Int = Pulso.PROTOCOL_VERSION) {
+data class Hello(val watchW: Int, val watchH: Int, val version: Int = WearPhone.PROTOCOL_VERSION) {
     fun encode() = encode { writeInt(version); writeInt(watchW); writeInt(watchH) }
     companion object {
         fun decode(b: ByteArray) = b.reader().run { val v = readInt(); Hello(readInt(), readInt(), v) }
@@ -145,6 +149,8 @@ data class Info(
     }
 }
 
+data class AppEntry(val pkg: String, val label: String)
+
 object Codec {
     fun int(v: Int) = encode { writeInt(v) }
     fun readInt(b: ByteArray) = b.reader().readInt()
@@ -152,4 +158,15 @@ object Codec {
     fun readStr(b: ByteArray): String = b.reader().readUTF()
     fun pin(digits: String, submit: Boolean) = encode { writeUTF(digits); writeBoolean(submit) }
     fun readPin(b: ByteArray): Pair<String, Boolean> = b.reader().run { readUTF() to readBoolean() }
+    fun apps(list: List<AppEntry>): ByteArray = encode {
+        writeInt(list.size)
+        for (app in list) {
+            writeUTF(app.pkg)
+            writeUTF(app.label)
+        }
+    }
+    fun readApps(b: ByteArray): List<AppEntry> = b.reader().run {
+        val n = readInt().coerceIn(0, 10_000)
+        List(n) { AppEntry(readUTF(), readUTF()) }
+    }
 }

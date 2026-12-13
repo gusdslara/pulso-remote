@@ -1,4 +1,4 @@
-package com.wearports.pulso
+package com.gusdslara.wearphone
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,18 +30,20 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
+import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.ListHeader
@@ -49,6 +51,7 @@ import androidx.wear.compose.material.RadioButton
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.ToggleChip
 import androidx.wear.compose.material.ToggleChipDefaults
+import com.composables.icons.lucide.AppWindow
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.Bell
 import com.composables.icons.lucide.Bluetooth
@@ -56,6 +59,7 @@ import com.composables.icons.lucide.Camera
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.CornerDownLeft
 import com.composables.icons.lucide.Delete
+import com.composables.icons.lucide.Globe
 import com.composables.icons.lucide.House
 import com.composables.icons.lucide.Keyboard
 import com.composables.icons.lucide.Layers
@@ -73,7 +77,7 @@ import com.composables.icons.lucide.Volume2
 import com.composables.icons.lucide.Wifi
 import com.composables.icons.lucide.Zap
 import com.composables.icons.lucide.ZoomIn
-import com.wearports.pulso.core.Act
+import com.gusdslara.wearphone.core.Act
 
 object Tok {
     val bg = Color(0xFF000000)
@@ -88,7 +92,7 @@ object Tok {
     val danger = Color(0xFFFF8A80)
 }
 
-val PulsoColors = Colors(
+val WearPhoneColors = Colors(
     primary = Tok.accent, onPrimary = Tok.onAccent,
     secondary = Tok.accent, onSecondary = Tok.onAccent,
     background = Tok.bg, onBackground = Tok.text,
@@ -140,6 +144,7 @@ fun MenuScreen(vm: MainVm, onText: () -> Unit) {
     val fluid = frame?.fluid == true
     val groups = listOf(
         "Navegar" to listOf(
+            Item(Lucide.AppWindow, "Apps", Tok.accent) { vm.client.listApps(); vm.screen = Screen.APPS },
             Item(Lucide.ArrowLeft, "Voltar") { act(Act.BACK) },
             Item(Lucide.House, "Início") { act(Act.HOME) },
             Item(Lucide.Layers, "Recentes") { act(Act.RECENTS) },
@@ -177,6 +182,38 @@ fun MenuScreen(vm: MainVm, onText: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun AppsScreen(vm: MainVm) {
+    val apps by vm.client.apps.collectAsState()
+    if (apps.isEmpty()) {
+        Column(
+            Modifier.fillMaxSize().background(Tok.bg).padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            CircularProgressIndicator(indicatorColor = Tok.accent, modifier = Modifier.size(32.dp))
+            Box(Modifier.height(10.dp))
+            Text("Carregando apps…", color = Tok.muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+        }
+        return
+    }
+    ScalingLazyColumn(Modifier.fillMaxSize().background(Tok.bg), state = rememberScalingLazyListState()) {
+        item { ListHeader { Text("Abrir app", color = Tok.muted) } }
+        items(apps.size) { i ->
+            val app = apps[i]
+            Chip(
+                label = { Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                onClick = {
+                    vm.client.launchApp(app.pkg)
+                    vm.screen = Screen.REMOTE
+                },
+                colors = ChipDefaults.secondaryChipColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -255,14 +292,20 @@ fun SettingsScreen(vm: MainVm) {
                             when (m) {
                                 ConnMode.BLUETOOTH -> "Sempre funciona, ~3 qps"
                                 ConnMode.WIFI -> "Mais rápido, mesma rede"
-                                ConnMode.AUTO -> "Wi‑Fi se der, senão BT"
+                                ConnMode.REMOTE -> "Fora do Wi‑Fi (relay E2EE)"
+                                ConnMode.AUTO -> "LAN → BT → Remoto"
                             },
                             fontSize = 11.sp,
                         )
                     },
                     appIcon = {
                         Icon(
-                            when (m) { ConnMode.BLUETOOTH -> Lucide.Bluetooth; ConnMode.WIFI -> Lucide.Wifi; ConnMode.AUTO -> Lucide.RefreshCw },
+                            when (m) {
+                                ConnMode.BLUETOOTH -> Lucide.Bluetooth
+                                ConnMode.WIFI -> Lucide.Wifi
+                                ConnMode.REMOTE -> Lucide.Globe
+                                ConnMode.AUTO -> Lucide.RefreshCw
+                            },
                             null, modifier = Modifier.size(18.dp),
                         )
                     },

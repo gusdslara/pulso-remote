@@ -1,4 +1,4 @@
-package com.wearports.pulso
+package com.gusdslara.wearphone
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
@@ -12,12 +12,13 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
-import com.wearports.pulso.core.Act
-import com.wearports.pulso.core.Gesture
+import com.gusdslara.wearphone.core.Act
+import com.gusdslara.wearphone.core.AppEntry
+import com.gusdslara.wearphone.core.Gesture
 import java.util.concurrent.Executors
 
 /** Executa no celular o que o relógio pede: toques, gestos, ações, PIN e texto. */
-class Controller(private val svc: PulsoService) {
+class Controller(private val svc: WearPhoneService) {
     private val worker = Executors.newSingleThreadExecutor()
     private val pm = svc.getSystemService(Context.POWER_SERVICE) as PowerManager
     private val km = svc.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
@@ -99,7 +100,7 @@ class Controller(private val svc: PulsoService) {
             // Com targetSdk 33 o ACQUIRE_CAUSES_WAKEUP liga a tela direto.
             val wl = pm.newWakeLock(
                 PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
-                "pulso:wake",
+                "wearphone:wake",
             )
             wl.acquire(3000)
             Thread.sleep(250)
@@ -113,7 +114,7 @@ class Controller(private val svc: PulsoService) {
     @Synchronized
     fun holdAwake() {
         if (!svc.prefs.keepAwake || svc.sessions.isEmpty() || !pm.isInteractive) return
-        val lock = awakeLock ?: pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "pulso:watching")
+        val lock = awakeLock ?: pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "wearphone:watching")
             .also { it.setReferenceCounted(false); awakeLock = it }
         lock.acquire(10 * 60 * 1000L)
     }
@@ -277,10 +278,46 @@ class Controller(private val svc: PulsoService) {
 
     fun typeText(s: String) = worker.execute { editText { it + s } }
 
+    // ---------- apps ----------
+
+    fun listApps(): List<AppEntry> {
+        val pm = svc.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val seen = HashSet<String>()
+        return pm.queryIntentActivities(intent, 0)
+            .mapNotNull { ri ->
+                val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
+                if (pkg == svc.packageName || !seen.add(pkg)) return@mapNotNull null
+                val label = runCatching { ri.loadLabel(pm).toString().trim() }.getOrDefault(pkg).ifEmpty { pkg }
+                AppEntry(pkg, label)
+            }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+    }
+
+    fun launchApp(pkg: String) = worker.execute {
+        try {
+            if (!pm.isInteractive) {
+                wakeScreen()
+                Thread.sleep(350)
+            }
+            val intent = svc.packageManager.getLaunchIntentForPackage(pkg)
+            if (intent == null) {
+                svc.broadcastToast("Não foi possível abrir o app")
+                return@execute
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            svc.startActivity(intent)
+            holdAwake()
+        } catch (t: Throwable) {
+            Log.w(TAG, "launchApp falhou para $pkg", t)
+            svc.broadcastToast("Não foi possível abrir o app")
+        }
+    }
+
     fun release() {
         releaseAwake()
         worker.shutdownNow()
     }
 
-    companion object { private const val TAG = "PulsoControl" }
+    companion object { private const val TAG = "WearPhoneControl" }
 }

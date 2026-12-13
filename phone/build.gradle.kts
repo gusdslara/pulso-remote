@@ -6,19 +6,19 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
-    namespace = "com.wearports.pulso"
+    namespace = "com.gusdslara.wearphone"
     compileSdk = 35
     defaultConfig {
         // Mesmo applicationId do app do relógio: exigência do Wear Data Layer.
-        applicationId = "com.wearports.pulso"
+        applicationId = "com.gusdslara.wearphone"
         minSdk = 30
         // 33: permite acordar a tela com WakeLock(ACQUIRE_CAUSES_WAKEUP) sem permissão especial.
         targetSdk = 33
         // Sobrescrevíveis por -PversionCode/-PversionName (builds de teste); o padrão é a versão publicada.
-        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 2
-        versionName = (project.findProperty("versionName") as String?) ?: "1.0.0"
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 3
+        versionName = (project.findProperty("versionName") as String?) ?: "2.0.0"
     }
-    // Assinatura de release: keystore.properties na raiz (fora do git; aponta para ~/dev/keystores/pulso-remote).
+    // Assinatura de release: keystore.properties na raiz (fora do git; aponta para ~/dev/keystores/wearphone).
     // Phone e wear usam a MESMA chave (exigência do Wear Data Layer); chave estável = a atualização automática
     // (apps.gustavolara.pro) aceita as próximas versões. Sem o arquivo, cai na chave debug.
     val keystoreFile = rootProject.file("keystore.properties")

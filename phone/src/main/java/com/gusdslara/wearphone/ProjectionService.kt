@@ -1,4 +1,4 @@
-package com.wearports.pulso
+package com.gusdslara.wearphone
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -28,7 +28,7 @@ class ProjectionService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
-    private val thread = HandlerThread("pulso-projection").apply { start() }
+    private val thread = HandlerThread("wearphone-projection").apply { start() }
     private val handler = Handler(thread.looper)
     private var lastFrame = 0L
 
@@ -48,14 +48,14 @@ class ProjectionService : Service() {
             override fun onStop() { handler.post { stopSelf() } }
         }, handler)
         createDisplay()
-        PulsoService.instance?.capturer?.fluidActive = true
+        WearPhoneService.instance?.capturer?.fluidActive = true
         PhoneState.fluid.value = true
-        PulsoService.instance?.broadcastToast("Modo fluido ligado")
+        WearPhoneService.instance?.broadcastToast("Modo fluido ligado")
         return START_NOT_STICKY
     }
 
     private fun size(): Triple<Int, Int, Int> {
-        val (w, h) = PulsoService.instance?.screenSize() ?: (1080 to 2340)
+        val (w, h) = WearPhoneService.instance?.screenSize() ?: (1080 to 2340)
         val scale = min(1f, MAX_SIDE.toFloat() / min(w, h))
         return Triple((w * scale).roundToInt(), (h * scale).roundToInt(), resources.displayMetrics.densityDpi)
     }
@@ -70,7 +70,7 @@ class ProjectionService : Service() {
         val vd = display
         if (vd == null) {
             display = mp.createVirtualDisplay(
-                "pulso", w, h, dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, handler,
+                "wearphone", w, h, dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, handler,
             )
         } else {
             vd.resize(w, h, dpi)
@@ -82,7 +82,7 @@ class ProjectionService : Service() {
     private fun onImage(r: ImageReader) {
         val img = try { r.acquireLatestImage() } catch (_: Exception) { null } ?: return
         try {
-            val cap = PulsoService.instance?.capturer ?: return
+            val cap = WearPhoneService.instance?.capturer ?: return
             val now = SystemClock.uptimeMillis()
             if (!cap.wanted() || now - lastFrame < 80) return
             lastFrame = now
@@ -95,7 +95,7 @@ class ProjectionService : Service() {
             } else full
             cap.publish(bmp, fluid = true)
         } catch (t: Throwable) {
-            Log.w("PulsoProjection", "frame falhou", t)
+            Log.w("WearPhoneProjection", "frame falhou", t)
         } finally {
             img.close()
         }
@@ -114,7 +114,7 @@ class ProjectionService : Service() {
         )
         return Notification.Builder(this, "fluid")
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("Pulso: espelhando para o relógio")
+            .setContentTitle("WearPhone: espelhando para o relógio")
             .setContentText("Modo fluido ativo")
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Parar", stop).build())
@@ -122,9 +122,9 @@ class ProjectionService : Service() {
     }
 
     override fun onDestroy() {
-        PulsoService.instance?.capturer?.fluidActive = false
+        WearPhoneService.instance?.capturer?.fluidActive = false
         PhoneState.fluid.value = false
-        PulsoService.instance?.broadcastToast("Modo fluido desligado")
+        WearPhoneService.instance?.broadcastToast("Modo fluido desligado")
         runCatching { display?.release() }
         runCatching { reader?.close() }
         runCatching { projection?.stop() }
