@@ -18,6 +18,7 @@ import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
+import com.gusdslara.wearphone.core.Feature
 import com.gusdslara.wearphone.core.Handshake
 import com.gusdslara.wearphone.core.Info
 import com.gusdslara.wearphone.core.SecureLink
@@ -41,6 +42,7 @@ import kotlin.concurrent.thread
 class WearPhoneService : AccessibilityService() {
     lateinit var capturer: Capturer
     lateinit var control: Controller
+    lateinit var fields: Fields
     lateinit var prefs: PhonePrefs
     val sessions = CopyOnWriteArrayList<Session>()
 
@@ -58,6 +60,7 @@ class WearPhoneService : AccessibilityService() {
     private val channelCallback = object : ChannelClient.ChannelCallback() {
         override fun onChannelOpened(channel: ChannelClient.Channel) {
             if (channel.path != WearPhone.PATH_STREAM) return
+            if (prefs.revoked) { channelClient.close(channel); return }
             thread(name = "wearphone-bt") {
                 try {
                     val inp = Tasks.await(channelClient.getInputStream(channel))
@@ -88,16 +91,26 @@ class WearPhoneService : AccessibilityService() {
         prefs = PhonePrefs(this)
         capturer = Capturer(this)
         control = Controller(this)
+        fields = Fields(this)
         channelClient.registerChannelCallback(channelCallback)
         if (prefs.wifiEnabled) startServer()
         publishWifi(force = true)
         runCatching { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).registerDefaultNetworkCallback(netCallback) }
         if (prefs.relayEnabled && prefs.relayUrl.isNotBlank()) startRelay()
+        PhoneState.revoked.value = prefs.revoked
         PhoneState.serviceOn.value = true
         Log.i(TAG, "WearPhone ativo")
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (!::fields.isInitialized) return
+        val fromField = event?.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED || event?.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
+        // Sem relógio, só interessa lembrar quais campos são de senha.
+        if (event != null && fromField && (event.isPassword || sessions.isNotEmpty())) {
+            event.source?.let { fields.onField(it, event.isPassword) }
+        }
+        fields.onChanged()
+    }
     override fun onInterrupt() {}
 
     override fun onDestroy() {
@@ -109,6 +122,7 @@ class WearPhoneService : AccessibilityService() {
         stopServer()
         sessions.forEach { it.close() }
         if (::control.isInitialized) control.release()
+        if (::fields.isInitialized) fields.release()
         if (::capturer.isInitialized) capturer.release()
         super.onDestroy()
     }
@@ -125,7 +139,7 @@ class WearPhoneService : AccessibilityService() {
 
     @Synchronized
     private fun startServer() {
-        if (server != null) return
+        if (server != null || prefs.revoked) return
         val ss = ServerSocket()
         ss.reuseAddress = true
         try {
@@ -191,7 +205,9 @@ class WearPhoneService : AccessibilityService() {
         val req = PutDataMapRequest.create(WearPhone.PATH_WIFI).apply {
             dataMap.putString("ip", ip ?: "")
             dataMap.putInt("port", ss?.localPort ?: 0)
-            dataMap.putByteArray("secret", prefs.secret)
+            // Revogado: sem chave, e o aviso faz o relógio apagar a cópia dele.
+            dataMap.putBoolean("revoked", prefs.revoked)
+            if (!prefs.revoked) dataMap.putByteArray("secret", prefs.secret)
             dataMap.putString("device", deviceName())
             dataMap.putBoolean("relayEnabled", prefs.relayEnabled)
             dataMap.putString("relayUrl", prefs.relayUrl.trim())
@@ -215,7 +231,7 @@ class WearPhoneService : AccessibilityService() {
     @Synchronized
     private fun startRelay() {
         val baseUrl = prefs.relayUrl.trim()
-        if (!prefs.relayEnabled || baseUrl.isEmpty()) {
+        if (!prefs.relayEnabled || baseUrl.isEmpty() || prefs.revoked) {
             PhoneState.relayStatus.value = null
             return
         }
@@ -293,6 +309,21 @@ class WearPhoneService : AccessibilityService() {
         PhoneState.relayStatus.value = null
     }
 
+    // ---------- desconectar o relógio ----------
+
+    /** Fecha todos os caminhos. A chave já foi trocada em [setRevoked]. */
+    private fun applyRevoked() {
+        if (prefs.revoked) {
+            stopRelay()
+            stopServer()
+            sessions.forEach { it.close() }
+        } else {
+            if (prefs.wifiEnabled) startServer()
+            if (prefs.relayEnabled && prefs.relayUrl.isNotBlank()) startRelay()
+        }
+        publishWifi(force = true)
+    }
+
     // ---------- utilidades ----------
 
     fun isLocked() = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
@@ -309,15 +340,25 @@ class WearPhoneService : AccessibilityService() {
     fun info(): Info {
         val (w, h) = screenSize()
         val km = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
-        return Info(w, h, isScreenOn(), km.isKeyguardLocked, PhoneState.fluid.value, deviceName())
+        return Info(w, h, isScreenOn(), km.isKeyguardLocked, PhoneState.fluid.value, deviceName(), Feature.ALL)
     }
 
     private fun deviceName(): String = Build.MODEL ?: "Celular"
+
+    fun broadcastInfo() = sessions.forEach { it.sendInfo() }
 
     fun broadcastToast(msg: String) = sessions.forEach { it.toast(msg) }
 
     companion object {
         private const val TAG = "WearPhone"
         @Volatile var instance: WearPhoneService? = null
+
+        /** Desconecta o relógio (ou permite de novo). Vale mesmo com o serviço desligado. */
+        fun setRevoked(ctx: Context, on: Boolean) {
+            val prefs = PhonePrefs(ctx)
+            if (on) prefs.revoke() else prefs.allow()
+            PhoneState.revoked.value = on
+            instance?.let { svc -> thread(name = "wearphone-revoke") { svc.applyRevoked() } }
+        }
     }
 }

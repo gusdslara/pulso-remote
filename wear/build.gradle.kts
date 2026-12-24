@@ -14,8 +14,8 @@ android {
         minSdk = 30
         targetSdk = 34
         // Sobrescrevíveis por -PversionCode/-PversionName (builds de teste); o padrão é a versão publicada.
-        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 4
-        versionName = (project.findProperty("versionName") as String?) ?: "2.0.1"
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 5
+        versionName = (project.findProperty("versionName") as String?) ?: "3.0.0"
     }
     // Assinatura de release: keystore.properties na raiz (fora do git; aponta para ~/dev/keystores/wearphone).
     // Phone e wear usam a MESMA chave (exigência do Wear Data Layer); chave estável = a atualização automática
@@ -39,6 +39,7 @@ android {
         }
     }
     lint { checkReleaseBuilds = false; abortOnError = false }
+    testOptions { unitTests { isIncludeAndroidResources = true } }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -64,4 +65,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     implementation("com.composables:icons-lucide:1.1.0")
     testImplementation("junit:junit:4.13.2")
+    // Testes de tela na JVM: gestos com dois dedos e medidas em cada tamanho de relógio.
+    testImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    debugImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

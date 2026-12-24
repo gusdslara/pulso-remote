@@ -14,7 +14,10 @@ import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import com.gusdslara.wearphone.core.Act
 import com.gusdslara.wearphone.core.AppEntry
+import com.gusdslara.wearphone.core.FieldEditor
 import com.gusdslara.wearphone.core.Gesture
+import com.gusdslara.wearphone.core.PinEntry
+import com.gusdslara.wearphone.core.PinResult
 import java.util.concurrent.Executors
 
 /** Executa no celular o que o relógio pede: toques, gestos, ações, PIN e texto. */
@@ -30,7 +33,8 @@ class Controller(private val svc: WearPhoneService) {
     fun gesture(g: Gesture) {
         if (g.xs.isEmpty()) return
         worker.execute {
-            if (!pm.isInteractive) { wakeScreen(); Thread.sleep(400) }
+            // Tela apagada: um esbarrão no relógio não pode acender o celular. Para isso existe Acordar.
+            if (!pm.isInteractive) return@execute
             val (w, h) = svc.screenSize()
             val path = Path()
             fun px(v: Float, size: Int) = (v.coerceIn(0f, 1f) * (size - 1))
@@ -43,9 +47,9 @@ class Controller(private val svc: WearPhoneService) {
         }
     }
 
-    private fun tapAt(x: Float, y: Float) {
+    private fun tapAt(x: Float, y: Float): Boolean {
         val path = Path().apply { moveTo(x, y) }
-        svc.dispatchGesture(
+        return svc.dispatchGesture(
             GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 40)).build(),
             null, null,
         )
@@ -71,14 +75,18 @@ class Controller(private val svc: WearPhoneService) {
             Act.QUICK_SETTINGS -> global(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
             Act.POWER_DIALOG -> global(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)
             Act.SCREENSHOT -> global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
-            Act.LOCK -> { releaseAwake(); svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) }
-            Act.WAKE -> wakeScreen()
+            Act.LOCK -> {
+                releaseAwake()
+                svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+                Thread.sleep(400)
+                svc.broadcastInfo()
+            }
+            Act.WAKE -> { wakeScreen(); svc.broadcastInfo() }
             Act.SHOW_BOUNCER -> { wakeScreen(); Thread.sleep(300); showBouncer() }
             Act.VOL_UP -> audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
             Act.VOL_DOWN -> audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
-            Act.ENTER -> focusedEditable()?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
-                ?: svc.broadcastToast("Nenhum campo de texto em foco")
-            Act.DELETE -> editText { it.dropLast(1) }
+            Act.ENTER -> svc.fields.enter()
+            Act.DELETE -> svc.fields.legacy(FieldEditor::legacyDelete)
             Act.FLUID_ON -> svc.startActivity(
                 Intent(svc, ProjectionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             ).also { svc.broadcastToast("Toque em \"Iniciar\" no celular") }
@@ -89,6 +97,7 @@ class Controller(private val svc: WearPhoneService) {
     private fun global(id: Int) {
         if (!pm.isInteractive) { wakeScreen(); Thread.sleep(350) }
         svc.performGlobalAction(id)
+        svc.capturer.boost()
         holdAwake()
     }
 
@@ -145,37 +154,44 @@ class Controller(private val svc: WearPhoneService) {
         try {
             wakeScreen()
             Thread.sleep(300)
-            if (km.isKeyguardLocked && findKey('1') == null && findPasswordField() == null) {
+            if (!km.isKeyguardLocked) return@execute svc.broadcastToast("Celular já desbloqueado")
+            if (findKey('1') == null && findPasswordField() == null) {
                 showBouncer()
                 if (!waitFor(2500) { findKey('1') != null || findPasswordField() != null }) {
                     swipeUp()
                     waitFor(1800) { findKey('1') != null || findPasswordField() != null }
                 }
             }
-            if (findKey('1') != null) {
-                for (d in pin) {
-                    val key = findKey(d) ?: break
-                    click(key)
-                    Thread.sleep(90)
-                }
-                if (submit) {
-                    Thread.sleep(150)
-                    findEnter()?.let { click(it) }
-                }
+            val field = if (findKey('1') == null) findPasswordField() else null
+            val result = if (field != null) {
+                if (!setText(field, pin)) PinResult.MISSING_KEY
+                else if (!submit) PinResult.TYPED
+                else if (field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) PinResult.SUBMITTED
+                else PinResult.NO_ENTER
             } else {
-                val field = findPasswordField()
-                if (field != null) {
-                    setText(field, pin)
-                    if (submit) field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
-                } else if (km.isKeyguardLocked) {
-                    svc.broadcastToast("Não achei o teclado do PIN — use a tela")
-                } else {
-                    svc.broadcastToast("Celular já desbloqueado")
-                }
+                PinEntry(
+                    key = ::findKey,
+                    click = { k -> click(k).also { Thread.sleep(90) } },
+                    erase = { findBackspace()?.let { click(it) }; Thread.sleep(60) },
+                    enter = { Thread.sleep(150); findEnter()?.let { click(it) } ?: false },
+                ).type(km.isKeyguardLocked, pin, submit)
             }
+            when (result) {
+                PinResult.MISSING_KEY -> svc.broadcastToast("Não consegui digitar o PIN. Nada foi confirmado; use a tela.")
+                PinResult.SUBMITTED, PinResult.NO_ENTER -> {
+                    // Alguns teclados confirmam sozinhos no último dígito, por isso NO_ENTER também espera.
+                    if (waitFor(3000) { !km.isKeyguardLocked }) Unit
+                    else svc.broadcastToast(if (result == PinResult.SUBMITTED) "PIN não aceito" else "Confirme o PIN na tela")
+                }
+                PinResult.ALREADY_UNLOCKED, PinResult.TYPED -> Unit
+            }
+            svc.broadcastInfo()
+            svc.fields.onChanged()
+            svc.capturer.boost()
             holdAwake()
         } catch (t: Throwable) {
-            Log.w(TAG, "unlock falhou", t)
+            Log.w(TAG, "unlock falhou: ${t.javaClass.simpleName}")
+            svc.broadcastToast("Não consegui desbloquear")
         }
     }
 
@@ -239,6 +255,14 @@ class Controller(private val svc: WearPhoneService) {
         }
     }
 
+    private fun findBackspace(): AccessibilityNodeInfo? {
+        findById("com.android.systemui:id/delete_button")?.let { return it }
+        val words = setOf("apagar", "excluir", "backspace", "delete", "suprimir")
+        return scan { n ->
+            (n.packageName?.toString() ?: "").contains("systemui") && n.label().lowercase() in words
+        }
+    }
+
     private fun findPasswordField(): AccessibilityNodeInfo? {
         findById("com.android.systemui:id/passwordEntry")?.let { if (it.isEditable) return it }
         return scan { n ->
@@ -246,22 +270,17 @@ class Controller(private val svc: WearPhoneService) {
         }
     }
 
-    private fun click(n: AccessibilityNodeInfo) {
+    private fun click(n: AccessibilityNodeInfo): Boolean {
         var node: AccessibilityNodeInfo? = n
         while (node != null && !node.isClickable) node = node.parent
-        if (node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return
+        if (node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return true
         // Fallback: toque físico no centro do botão.
         val r = Rect(); n.getBoundsInScreen(r)
-        tapAt(r.exactCenterX(), r.exactCenterY())
+        if (r.isEmpty) return false
+        return tapAt(r.exactCenterX(), r.exactCenterY())
     }
 
     // ---------- texto ----------
-
-    private fun focusedEditable(): AccessibilityNodeInfo? {
-        svc.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { if (it.isEditable) return it }
-        for (r in roots()) r.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { if (it.isEditable) return it }
-        return null
-    }
 
     private fun setText(n: AccessibilityNodeInfo, value: String): Boolean {
         val args = Bundle().apply {
@@ -270,13 +289,8 @@ class Controller(private val svc: WearPhoneService) {
         return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
-    private fun editText(change: (String) -> String) {
-        val n = focusedEditable() ?: return svc.broadcastToast("Toque num campo de texto primeiro")
-        val cur = if (n.isShowingHintText) "" else n.text?.toString() ?: ""
-        setText(n, change(cur))
-    }
-
-    fun typeText(s: String) = worker.execute { editText { it + s } }
+    /** TEXT da 2.0.1. */
+    fun typeText(s: String) = svc.fields.legacy { FieldEditor.legacyInsert(it, s) }
 
     // ---------- apps ----------
 

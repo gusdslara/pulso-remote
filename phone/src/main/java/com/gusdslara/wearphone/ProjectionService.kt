@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -31,6 +32,9 @@ class ProjectionService : Service() {
     private val thread = HandlerThread("wearphone-projection").apply { start() }
     private val handler = Handler(thread.looper)
     private var lastFrame = 0L
+    /** Último quadro ainda não entregue. A projeção só avisa quando a tela muda, então ele não pode ser descartado. */
+    private var held: Image? = null
+    private val deliver = Runnable { deliverHeld() }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -48,7 +52,10 @@ class ProjectionService : Service() {
             override fun onStop() { handler.post { stopSelf() } }
         }, handler)
         createDisplay()
-        WearPhoneService.instance?.capturer?.fluidActive = true
+        WearPhoneService.instance?.capturer?.let {
+            it.fluidActive = true
+            it.onDemand = { handler.post { schedule() } }
+        }
         PhoneState.fluid.value = true
         WearPhoneService.instance?.broadcastToast("Modo fluido ligado")
         return START_NOT_STICKY
@@ -63,8 +70,9 @@ class ProjectionService : Service() {
     private fun createDisplay() {
         val mp = projection ?: return
         val (w, h, dpi) = size()
-        val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+        val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
         r.setOnImageAvailableListener({ onImage(it) }, handler)
+        dropHeld()
         val old = reader
         reader = r
         val vd = display
@@ -81,11 +89,30 @@ class ProjectionService : Service() {
 
     private fun onImage(r: ImageReader) {
         val img = try { r.acquireLatestImage() } catch (_: Exception) { null } ?: return
+        dropHeld()
+        held = img
+        schedule()
+    }
+
+    private fun dropHeld() {
+        held?.let { runCatching { it.close() } }
+        held = null
+    }
+
+    /** Entrega o quadro guardado assim que houver quem peça, respeitando o ritmo máximo. */
+    private fun schedule() {
+        val cap = WearPhoneService.instance?.capturer ?: return
+        if (held == null || !cap.wanted()) return
+        handler.removeCallbacks(deliver)
+        handler.postDelayed(deliver, (MIN_INTERVAL - (SystemClock.uptimeMillis() - lastFrame)).coerceAtLeast(0))
+    }
+
+    private fun deliverHeld() {
+        val img = held ?: return
+        held = null
         try {
             val cap = WearPhoneService.instance?.capturer ?: return
-            val now = SystemClock.uptimeMillis()
-            if (!cap.wanted() || now - lastFrame < 80) return
-            lastFrame = now
+            lastFrame = SystemClock.uptimeMillis()
             val plane = img.planes[0]
             val rowPx = plane.rowStride / plane.pixelStride
             val full = Bitmap.createBitmap(rowPx, img.height, Bitmap.Config.ARGB_8888)
@@ -122,11 +149,12 @@ class ProjectionService : Service() {
     }
 
     override fun onDestroy() {
-        WearPhoneService.instance?.capturer?.fluidActive = false
+        WearPhoneService.instance?.capturer?.let { it.fluidActive = false; it.onDemand = null }
         PhoneState.fluid.value = false
         WearPhoneService.instance?.broadcastToast("Modo fluido desligado")
         runCatching { display?.release() }
-        runCatching { reader?.close() }
+        val r = reader
+        handler.post { dropHeld(); runCatching { r?.close() } }
         runCatching { projection?.stop() }
         thread.quitSafely()
         super.onDestroy()
@@ -137,5 +165,6 @@ class ProjectionService : Service() {
         const val EXTRA_DATA = "data"
         const val ACTION_STOP = "stop"
         private const val MAX_SIDE = 1080
+        private const val MIN_INTERVAL = 80L
     }
 }

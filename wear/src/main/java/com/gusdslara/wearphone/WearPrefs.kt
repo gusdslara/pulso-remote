@@ -24,6 +24,35 @@ class WearPrefs(ctx: Context) {
         get() = sp.getBoolean("tips", false)
         set(v) = sp.edit().putBoolean("tips", v).apply()
 
+    /** Modo de visualização da última vez. */
+    var view: View
+        get() {
+            val mode = runCatching { ViewMode.valueOf(sp.getString("viewMode", null)!!) }.getOrDefault(ViewMode.FIT)
+            return View(mode, sp.getFloat("viewZoom", 1f))
+        }
+        set(v) = sp.edit().putString("viewMode", v.mode.name).putFloat("viewZoom", v.zoom).apply()
+
+    /** Com zoom, um dedo move a imagem (true) ou rola o celular (false). */
+    var dragMoves: Boolean
+        get() = sp.getBoolean("dragMoves", true)
+        set(v) = sp.edit().putBoolean("dragMoves", v).apply()
+
+    /** Apps abertos por aqui, do mais recente ao mais antigo. */
+    var recentApps: List<String>
+        get() = sp.getString("recentApps", "").orEmpty().split('\n').filter { it.isNotBlank() }
+        set(v) = sp.edit().putString("recentApps", v.take(5).joinToString("\n")).apply()
+
+    /** A pessoa desconectou por aqui: nada conecta até ela escolher Parear. */
+    val forgotten get() = sp.getBoolean("forgotten", false)
+
+    /** Apaga a chave e o acesso remoto guardados. */
+    fun forget() {
+        sp.edit().putBoolean("forgotten", true).remove("cachedSecret").remove("cachedRelayUrl").remove("cachedRelayToken")
+            .remove("cachedRelayEnabled").commit()
+    }
+
+    fun pairAgain() { sp.edit().putBoolean("forgotten", false).commit() }
+
     var cachedSecret: ByteArray?
         get() = sp.getString("cachedSecret", null)?.let { runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull() }
         set(v) = sp.edit().apply {

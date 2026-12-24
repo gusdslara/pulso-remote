@@ -14,6 +14,7 @@ object PhoneState {
     val lanAddress = MutableStateFlow<String?>(null)
     val relayStatus = MutableStateFlow<String?>(null)
     val fluid = MutableStateFlow(false)
+    val revoked = MutableStateFlow(false)
 
     fun addSession(label: String) = sessions.update { it + label }
     fun removeSession(label: String) = sessions.update { list ->
@@ -54,5 +55,11 @@ class PhonePrefs(ctx: Context) {
             return s
         }
 
-    fun resetSecret() = sp.edit().remove("secret").apply()
+    /** Relógio desconectado pela pessoa: nada conecta até ela permitir de novo neste celular. */
+    val revoked get() = sp.getBoolean("revoked", false)
+
+    /** A chave antiga some junto com a permissão, numa gravação só. */
+    fun revoke() { sp.edit().putBoolean("revoked", true).remove("secret").commit() }
+
+    fun allow() { sp.edit().putBoolean("revoked", false).commit() }
 }

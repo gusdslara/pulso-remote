@@ -3,13 +3,17 @@ package com.gusdslara.wearphone
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.util.Log
-import com.gusdslara.wearphone.core.Act
 import com.gusdslara.wearphone.core.Codec
+import com.gusdslara.wearphone.core.Feature
+import com.gusdslara.wearphone.core.FieldInfo
 import com.gusdslara.wearphone.core.Frame
 import com.gusdslara.wearphone.core.FrameRequest
 import com.gusdslara.wearphone.core.Gesture
+import com.gusdslara.wearphone.core.Hello
 import com.gusdslara.wearphone.core.Link
 import com.gusdslara.wearphone.core.Msg
+import com.gusdslara.wearphone.core.TextEditMsg
+import com.gusdslara.wearphone.core.TextState
 import java.io.ByteArrayOutputStream
 import kotlin.concurrent.thread
 import kotlin.math.max
@@ -24,9 +28,21 @@ class Session(private val svc: WearPhoneService, val link: Link) {
     private var lastReq: FrameRequest? = null
     private var lastVersion = -1L
 
+    /** Recursos anunciados pelo relógio (0 = 2.0.1). */
+    @Volatile private var features = 0
+    /** A tela Escrever do relógio está aberta: manda o conteúdo do campo quando mudar. */
+    @Volatile var watchingText = false
+        private set
+    val editsText get() = Feature.has(features, Feature.TEXT_EDIT)
+
+    /** Há um pedido de quadro ainda sem resposta. */
+    val waiting get() = alive && pending != null
+
     fun run() {
         Log.i(TAG, "sessão aberta: ${link.label}")
         svc.sessions.add(this)
+        // Revogado enquanto esta conexão ainda se identificava.
+        if (svc.prefs.revoked) { svc.sessions.remove(this); return close() }
         PhoneState.addSession(link.label)
         svc.control.holdAwake()
         val sender = thread(name = "wearphone-send") { sendLoop() }
@@ -35,24 +51,34 @@ class Session(private val svc: WearPhoneService, val link: Link) {
             while (alive) {
                 val p = link.receive()
                 when (p.type) {
-                    Msg.HELLO -> sendInfo()
+                    Msg.HELLO -> {
+                        features = Hello.decode(p.payload).features
+                        sendInfo()
+                        if (editsText) svc.fields.refresh()
+                    }
                     Msg.REQ_FRAME -> {
                         pending = FrameRequest.decode(p.payload)
                         svc.capturer.demand()
                         synchronized(sig) { sig.notifyAll() }
                     }
-                    Msg.GESTURE -> svc.control.gesture(Gesture.decode(p.payload))
+                    Msg.GESTURE -> { svc.capturer.boost(); svc.control.gesture(Gesture.decode(p.payload)) }
                     Msg.ACTION -> {
                         val a = Codec.readInt(p.payload)
+                        svc.capturer.boost()
                         svc.control.action(a)
-                        if (a == Act.WAKE || a == Act.LOCK) sendInfo()
                     }
                     Msg.PIN -> {
                         val (pin, submit) = Codec.readPin(p.payload)
                         svc.control.unlock(pin, submit)
                     }
-                    Msg.TEXT -> svc.control.typeText(Codec.readStr(p.payload))
+                    Msg.TEXT -> { svc.capturer.boost(); svc.control.typeText(Codec.readStr(p.payload)) }
+                    Msg.TEXT_GET -> {
+                        watchingText = Codec.readBool(p.payload)
+                        if (watchingText) svc.fields.sendText(this)
+                    }
+                    Msg.TEXT_EDIT -> { svc.capturer.boost(); svc.fields.edit(this, TextEditMsg.decode(p.payload)) }
                     Msg.PING -> link.send(Msg.PONG)
+                    Msg.REVOKE -> WearPhoneService.setRevoked(svc, true)
                     Msg.LIST_APPS -> link.send(Msg.APPS, Codec.apps(svc.control.listApps()))
                     Msg.LAUNCH_APP -> svc.control.launchApp(Codec.readStr(p.payload))
                 }
@@ -75,6 +101,10 @@ class Session(private val svc: WearPhoneService, val link: Link) {
     }
 
     fun toast(msg: String) = runCatching { link.send(Msg.TOAST, Codec.str(msg)) }
+
+    fun sendField(f: FieldInfo) { if (editsText) runCatching { link.send(Msg.FIELD, f.encode()) } }
+
+    fun sendText(s: TextState) { if (editsText) runCatching { link.send(Msg.TEXT_STATE, s.encode()) } }
 
     fun sendInfo() = runCatching { link.send(Msg.INFO, svc.info().encode()) }
 
@@ -111,7 +141,7 @@ class Session(private val svc: WearPhoneService, val link: Link) {
         val bmp = shot.bmp
         val (sw, sh) = svc.screenSize()
         if (bmp == null) {
-            return Frame(req.x, req.y, req.w, req.h, sw, sh, screenOn = false, fluid = shot.fluid, locked = svc.isLocked(), jpeg = ByteArray(0))
+            return Frame(req.x, req.y, req.w, req.h, sw, sh, screenOn = shot.blocked, fluid = shot.fluid, locked = shot.locked, jpeg = ByteArray(0), blocked = shot.blocked)
         }
         val bw = bmp.width
         val bh = bmp.height
@@ -133,7 +163,7 @@ class Session(private val svc: WearPhoneService, val link: Link) {
         val aspectH = if (sh > 0) sh else bh
         return Frame(
             left.toFloat() / bw, top.toFloat() / bh, cw.toFloat() / bw, ch.toFloat() / bh,
-            aspectW, aspectH, screenOn = true, fluid = shot.fluid, locked = svc.isLocked(), jpeg = bos.toByteArray(),
+            aspectW, aspectH, screenOn = true, fluid = shot.fluid, locked = shot.locked, jpeg = bos.toByteArray(),
         )
     }
 
