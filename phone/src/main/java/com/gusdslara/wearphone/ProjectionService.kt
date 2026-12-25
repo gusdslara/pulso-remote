@@ -140,8 +140,8 @@ class ProjectionService : Service() {
             this, 1, Intent(this, ProjectionService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, "fluid")
-            .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("WearPhone: espelhando para o relógio")
+            .setSmallIcon(R.drawable.ic_stat_remote)
+            .setContentTitle("Wear Remote Phone: espelhando para o relógio")
             .setContentText("Modo fluido ativo")
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Parar", stop).build())

@@ -4,6 +4,6 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
-rootProject.name = "wearphone"
+rootProject.name = "wear-remote-phone"
 include(":core", ":phone", ":wear")
 include(":gl-updater")

@@ -8,8 +8,8 @@ enum class Status { IDLE, CONNECTING, CONNECTED, RECONNECTING, ERROR }
 enum class Cause(val text: String) {
     FORGOTTEN("Você desconectou este relógio do celular."),
     REVOKED("Relógio desconectado. No celular, toque em Permitir de novo."),
-    SERVICE_OFF("Ative o WearPhone em Acessibilidade no celular."),
-    UNPAIRED("Abra o WearPhone perto do celular uma vez para parear."),
+    SERVICE_OFF("Ative o Wear Remote Phone em Acessibilidade no celular."),
+    UNPAIRED("Abra o Wear Remote Phone perto do celular uma vez para parear."),
     NOT_FOUND("Não achei o celular. Aproxime o relógio ou ligue o Bluetooth."),
     REMOTE_OFF("O acesso remoto está desligado no celular."),
     NETWORK("Sem conexão. Confira a rede do relógio."),

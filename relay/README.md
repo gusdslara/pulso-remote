@@ -1,6 +1,6 @@
-# Pulso Relay (WearPhone WebSocket)
+# Relay do Wear Remote Phone (WebSocket)
 
-Relay WebSocket **zero-knowledge** para o modo **WearPhone** do Pulso. Toda a criptografia (handshake HMAC mútuo + AES-256-GCM ponta a ponta) acontece entre o celular e o relógio; o servidor apenas encaminha pacotes binários opacos por sala (`/wearphone/ws`) sem conseguir ler o conteúdo.
+Relay WebSocket **zero-knowledge** do **Wear Remote Phone**. Toda a criptografia (handshake HMAC mútuo + AES-256-GCM ponta a ponta) acontece entre o celular e o relógio; o servidor apenas encaminha pacotes binários opacos por sala (`/wearphone/ws`) sem conseguir ler o conteúdo.
 
 - Sem dependências externas (Node.js 24+ puro)
 - Endpoint de saúde: `GET /health`
@@ -39,7 +39,7 @@ Com token opcional:
 WEARPHONE_TOKEN_HASH="<sha256-hex>" docker compose up -d --build
 ```
 
-## 3. Como usar no Pulso
+## 3. Como usar no app
 
 - **IP público direto** (útil em testes ou sem domínio — os dados continuam protegidos pela camada E2EE interna):
   ```

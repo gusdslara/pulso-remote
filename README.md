@@ -1,4 +1,7 @@
-# WearPhone — controle o celular pelo Galaxy Watch
+# Wear Remote Phone — controle o celular pelo Galaxy Watch
+
+> Antes chamado Pulso Remote e WearPhone. O `applicationId` e os ids internos continuam `wearphone`, para a
+> atualização automática e o pareamento de quem já usa não quebrarem.
 
 Dois apps com o mesmo `applicationId` (`com.gusdslara.wearphone`) e a mesma chave de assinatura (exigência do Wear Data Layer):
 
@@ -11,8 +14,8 @@ Dois apps com o mesmo `applicationId` (`com.gusdslara.wearphone`) e a mesma chav
 
 ## Instalar (uma vez)
 
-Baixe `wearphone-phone-<versão>.apk` e `wearphone-wear-<versão>.apk` na página de
-[Releases](https://github.com/gusdslara/pulso-remote/releases) (ou em [apps.gustavolara.pro](https://apps.gustavolara.pro)), ou compile:
+Baixe `wear-remote-phone-<versão>.apk` e `wear-remote-phone-watch-<versão>.apk` na página de
+[Releases](https://github.com/gusdslara/wear-remote-phone/releases) (ou em [apps.gustavolara.pro](https://apps.gustavolara.pro)), ou compile:
 
 ```bash
 ./gradlew assembleRelease          # Windows: gradlew.bat assembleRelease
@@ -20,10 +23,10 @@ adb -s <CELULAR> install -r phone/build/outputs/apk/release/phone-release.apk
 adb -s <RELOGIO> install -r wear/build/outputs/apk/release/wear-release.apk
 ```
 
-No celular: abra **WearPhone** e toque em **Ativar em Acessibilidade**. Isso abre Acessibilidade › Apps instalados › WearPhone.
+No celular: abra **Wear Remote Phone** e toque em **Ativar em Acessibilidade**. Isso abre Acessibilidade › Apps instalados › Wear Remote Phone.
 Instalando por `adb` não aparece "configuração restrita". Por arquivo APK pode aparecer; nesse caso use Info do app › menu de três pontos › Permitir configurações restritas.
 
-Pronto. No relógio, abra **WearPhone**: ele conecta sozinho (modo **Automático** por padrão).
+Pronto. No relógio, abra **Wear Remote Phone**: ele conecta sozinho (modo **Automático** por padrão).
 
 ## Conexão
 
@@ -38,7 +41,7 @@ Troque em Ações › Ajustes no relógio.
 
 ## Acesso remoto fora da LAN (Relay E2EE)
 
-Quando o relógio está longe do celular (por exemplo, o relógio no Wi‑Fi do trabalho ou LTE e o celular em casa no 4G/Wi‑Fi), o **WearPhone** usa um relay WebSocket zero-knowledge:
+Quando o relógio está longe do celular (por exemplo, o relógio no Wi‑Fi do trabalho ou LTE e o celular em casa no 4G/Wi‑Fi), o **Wear Remote Phone** usa um relay WebSocket zero-knowledge:
 
 - **Criptografia ponta a ponta (E2EE)**: o segredo de 256 bits gerado no celular é enviado ao relógio via Data Layer e salvo em cache local (`WearPrefs`) no primeiro pareamento perto do celular — assim o relógio continua conectando mesmo completamente longe do alcance Bluetooth.
 - **Sala anônima**: o identificador da sala (`room`) é derivado com `SHA-256("wearphone-room:" || secret)` — o relay nunca vê o segredo nem a chave de sessão.

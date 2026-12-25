@@ -151,7 +151,7 @@ object Handshake {
         val inp = DataInputStream(input)
         val out = DataOutputStream(output)
         val magic = ByteArray(4); inp.readFully(magic)
-        if (!magic.contentEquals(MAGIC)) throw IOException("não é um celular WearPhone")
+        if (!magic.contentEquals(MAGIC)) throw IOException("não é um celular com o Wear Remote Phone")
         val ns = ByteArray(16); inp.readFully(ns)
         val nc = ByteArray(16).also { rnd.nextBytes(it) }
         out.write(nc); out.write(hmac(secret, "C".toByteArray(), ns, nc)); out.flush()

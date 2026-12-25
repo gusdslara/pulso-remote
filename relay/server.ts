@@ -558,7 +558,7 @@ if (isMainModule()) {
 
   const server = createWearPhoneServer({ tokenHash, maxRooms })
   server.listen(port, bind, () => {
-    console.log(`Pulso WearPhone relay escutando em ${bind}:${port} (/wearphone/ws)`)
+    console.log(`Relay do Wear Remote Phone escutando em ${bind}:${port} (/wearphone/ws)`)
   })
 
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {

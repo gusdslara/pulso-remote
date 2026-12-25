@@ -431,7 +431,7 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
         val nodes = Wearable.getCapabilityClient(ctx)
             .getCapability(WearPhone.CAP_PHONE, CapabilityClient.FILTER_REACHABLE).await().nodes
         val node = nodes.firstOrNull { it.isNearby } ?: nodes.firstOrNull()
-            ?: throw LinkException(Cause.NOT_FOUND, "Bluetooth: nenhum celular com o WearPhone ao alcance")
+            ?: throw LinkException(Cause.NOT_FOUND, "Bluetooth: nenhum celular com o Wear Remote Phone ao alcance")
         val cc = Wearable.getChannelClient(ctx)
         val ch = withTimeout(10_000) { cc.openChannel(node.id, WearPhone.PATH_STREAM).await() }
         val inp = cc.getInputStream(ch).await()

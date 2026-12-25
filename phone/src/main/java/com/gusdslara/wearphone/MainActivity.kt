@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("WearPhone", color = Tok.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text("Wear Remote Phone", color = Tok.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text("Veja e use este celular pelo relógio.", color = Tok.muted, fontSize = 15.sp)
             Spacer(Modifier.height(8.dp))
             when {
@@ -176,7 +176,7 @@ class MainActivity : ComponentActivity() {
         Heading(Lucide.Watch, "Abra no relógio", "Passo 2 de 2")
         Text(
             if (searching) "Procurando o relógio…"
-            else "Instale o WearPhone no relógio e abra por lá. Se ele não aparecer aqui, confira se o relógio está conectado por Bluetooth a este celular.",
+            else "Instale o Wear Remote Phone no relógio e abra por lá. Se ele não aparecer aqui, confira se o relógio está conectado por Bluetooth a este celular.",
             color = Tok.muted, fontSize = 14.sp, lineHeight = 20.sp,
         )
     }
@@ -185,7 +185,7 @@ class MainActivity : ComponentActivity() {
     private fun Ready(watches: List<String>, sessions: List<String>) = Card(highlight = true) {
         Heading(Lucide.CircleCheck, "Tudo pronto", watches.joinToString().ifEmpty { null })
         Text(
-            if (sessions.isEmpty()) "É só abrir o WearPhone no relógio." else "O relógio está usando este celular agora, por ${sessions.joinToString()}.",
+            if (sessions.isEmpty()) "É só abrir o Wear Remote Phone no relógio." else "O relógio está usando este celular agora, por ${sessions.joinToString()}.",
             color = Tok.muted, fontSize = 14.sp, lineHeight = 20.sp,
         )
     }

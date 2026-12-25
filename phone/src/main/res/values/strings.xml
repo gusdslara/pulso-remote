@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">WearPhone</string>
-    <string name="a11y_label">WearPhone — controle pelo relógio</string>
+    <string name="app_name">Wear Remote Phone</string>
+    <string name="a11y_label">Wear Remote Phone — controle pelo relógio</string>
     <string name="a11y_desc">Permite que o seu Galaxy Watch veja a tela deste celular e toque, deslize, digite e desbloqueie por você, na rede local ou via relay E2EE.</string>
 </resources>

@@ -186,7 +186,7 @@ private fun ColumnScope.Content(ui: TextUi, side: Dp, offline: Boolean, onCursor
             )
         }
         TextMode.LEGACY -> Text(
-            "Atualize o WearPhone no celular para ver e editar o texto", style = Tok.body, color = Tok.muted,
+            "Atualize o Wear Remote Phone no celular para ver e editar o texto", style = Tok.body, color = Tok.muted,
             textAlign = TextAlign.Center, modifier = Modifier.padding(top = Tok.gap).width(side * 0.7f),
         )
         else -> {
